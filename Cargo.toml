@@ -1,0 +1,25 @@
+[package]
+name = "td-game"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+bevy = { version = "0.18", features = ["2d"] }
+bevy_asset_loader = "0.25"
+bevy_enhanced_input = "0.22"
+leafwing_manifest = "0.6"
+
+[profile.release]
+opt-level = 3
+debug = false
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"
+
+[profile.dev.package."*"]
+opt-level = 3
+
+[features]
+default = []
+dev = ["bevy/dynamic_linking"]
