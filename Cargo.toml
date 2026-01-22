@@ -7,7 +7,7 @@ edition = "2024"
 bevy = { version = "0.18", features = ["2d"] }
 bevy_asset_loader = "0.25"
 bevy_enhanced_input = "0.22"
-leafwing_manifest = "0.6"
+leafwing_manifest = { version = "0.6", features = ["ron"] }
 rfd = "0.17"
 ron = "0.12"
 serde = { version = "1", features = ["derive"] }
