@@ -9,6 +9,8 @@ use leafwing_manifest::manifest::Manifest;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+mod datapack;
+
 pub struct AssetLoaderPlugin;
 
 impl Plugin for AssetLoaderPlugin {
@@ -81,6 +83,7 @@ pub struct Tower {
 
 #[derive(Asset, TypePath, Debug, Serialize, Deserialize, Clone)]
 pub struct RawTower {
+    pub id: String,
     pub name: String,
     pub damage: f32,
     pub range: f32,
@@ -141,7 +144,7 @@ impl Manifest for TowerManifest {
                     sprite: sprite_handle,
                 };
 
-                let id = Id::from_name(&raw_tower.name);
+                let id = Id::from_name(&raw_tower.id);
 
                 (id, tower)
             })
