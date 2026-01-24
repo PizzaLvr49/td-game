@@ -1,3 +1,4 @@
+use std::borrow::{Borrow, Cow};
 use std::path::PathBuf;
 
 use bevy::asset::{AssetLoader, LoadContext};
@@ -66,18 +67,15 @@ fn process_towers(
 }
 
 fn testing_system(manifest: Res<TowerManifest>) {
-    let tower = manifest.get_by_name("Basic Tower");
+    let tower = manifest.get(Id::from_name("base:basic_tower"));
 
     info!("{tower:#?}")
 }
 
 #[derive(Debug, Clone)]
 pub struct Tower {
+    pub id: String,
     pub name: String,
-    pub damage: f32,
-    pub range: f32,
-    pub fire_rate: f32,
-    pub cost: u32,
     pub sprite: Handle<Image>,
 }
 
@@ -85,10 +83,6 @@ pub struct Tower {
 pub struct RawTower {
     pub id: String,
     pub name: String,
-    pub damage: f32,
-    pub range: f32,
-    pub fire_rate: f32,
-    pub cost: u32,
     pub sprite_path: PathBuf,
 }
 
@@ -115,12 +109,16 @@ impl Manifest for TowerManifest {
         self.towers.get(&id)
     }
 
-    fn get_by_name(&self, name: impl std::borrow::Borrow<str>) -> Option<&Self::Item> {
+    fn get_by_name(&self, name: impl Borrow<str>) -> Option<&Self::Item> {
         let name = name.borrow();
-        self.towers
-            .iter()
-            .find(|(_, tower)| tower.name == name)
-            .map(|(_, tower)| tower)
+
+        let id: Cow<str> = if name.starts_with("base:") {
+            Cow::Borrowed(name)
+        } else {
+            Cow::Owned(format!("base:{name}"))
+        };
+
+        self.get(Id::from_name(&id))
     }
 
     fn from_raw_manifest(
@@ -133,14 +131,12 @@ impl Manifest for TowerManifest {
             .towers
             .into_iter()
             .map(|(_filename, raw_tower)| {
-                let sprite_handle = asset_server.load(raw_tower.sprite_path);
+                let sprite_handle =
+                    asset_server.load(PathBuf::from("resources").join(raw_tower.sprite_path));
 
                 let tower = Tower {
+                    id: raw_tower.id.clone(),
                     name: raw_tower.name.clone(),
-                    damage: raw_tower.damage,
-                    range: raw_tower.range,
-                    fire_rate: raw_tower.fire_rate,
-                    cost: raw_tower.cost,
                     sprite: sprite_handle,
                 };
 
@@ -163,6 +159,28 @@ enum TowerLoaderError {
     Io(#[from] std::io::Error),
     #[error("Could not parse RON: {0}")]
     RonError(#[from] ron::error::SpannedError),
+    #[error("Could not parse tower ID")]
+    InvalidId,
+}
+
+fn is_valid_asset_id_char(c: char) -> bool {
+    c.is_alphanumeric() || c == '_' || c == '/'
+}
+
+fn is_valid_asset_id(s: &str) -> bool {
+    if s.is_empty() {
+        return false;
+    }
+
+    if s.starts_with('/') || s.ends_with('/') {
+        return false;
+    }
+
+    if s.contains("//") {
+        return false;
+    }
+
+    s.chars().all(is_valid_asset_id_char)
 }
 
 impl AssetLoader for RawTowerLoader {
@@ -174,7 +192,7 @@ impl AssetLoader for RawTowerLoader {
         &self,
         reader: &mut dyn bevy::asset::io::Reader,
         _settings: &Self::Settings,
-        _load_context: &mut LoadContext<'_>,
+        load_context: &mut LoadContext<'_>,
     ) -> Result<Self::Asset, Self::Error> {
         let mut bytes = Vec::new();
         reader.read_to_end(&mut bytes).await?;
@@ -183,7 +201,13 @@ impl AssetLoader for RawTowerLoader {
                 | ron::extensions::Extensions::UNWRAP_VARIANT_NEWTYPES
                 | ron::extensions::Extensions::IMPLICIT_SOME,
         );
-        let tower_data = options.from_bytes(&bytes)?;
+        let mut tower_data: RawTower = options.from_bytes(&bytes)?;
+        if !is_valid_asset_id(&tower_data.id) {
+            return Err(TowerLoaderError::InvalidId);
+        }
+        if load_context.path().source().as_str().is_none() {
+            tower_data.id = format!("base:{}", tower_data.id);
+        }
         Ok(tower_data)
     }
 
@@ -194,7 +218,7 @@ impl AssetLoader for RawTowerLoader {
 
 #[derive(AssetCollection, Resource, Debug)]
 struct GameAssets {
-    #[asset(path = "towers", collection(typed, mapped))]
+    #[asset(path = "data/towers", collection(typed, mapped))]
     towers: HashMap<String, Handle<RawTower>>,
 }
 

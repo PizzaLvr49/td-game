@@ -8,7 +8,6 @@ impl Plugin for PanicHandlerPlugin {
         let old_hook = panic::take_hook();
 
         panic::set_hook(Box::new(move |panic_info| {
-            // Get panic message
             let message = if let Some(s) = panic_info.payload().downcast_ref::<&str>() {
                 s.to_string()
             } else if let Some(s) = panic_info.payload().downcast_ref::<String>() {
@@ -17,7 +16,6 @@ impl Plugin for PanicHandlerPlugin {
                 "Unknown panic".to_string()
             };
 
-            // Get location info
             let location = if let Some(location) = panic_info.location() {
                 format!(
                     "{}:{}:{}",
@@ -34,14 +32,12 @@ impl Plugin for PanicHandlerPlugin {
                 message, location
             );
 
-            // Show error dialog
             rfd::MessageDialog::new()
                 .set_title("Application Error")
                 .set_description(&full_message)
                 .set_level(rfd::MessageLevel::Error)
                 .show();
 
-            // Call the old panic hook
             old_hook(panic_info);
         }));
     }
