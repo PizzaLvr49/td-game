@@ -1,0 +1,5 @@
+(
+    id: "default",
+    name: "Built In Assets",
+    version_req: "1.23.7",
+)
