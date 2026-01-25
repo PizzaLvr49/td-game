@@ -47,13 +47,13 @@ pub fn load_resource_packs(app: &mut App) -> Result<(), DatapackLoadError> {
     let mut asset_sources = Vec::new();
     let mut manifests = Vec::new();
 
-    println!("Looking for datapacks in 'datapacks' folder...");
+    info!("Looking for datapacks in 'datapacks' folder...");
 
     let entries = fs::read_dir("datapacks")?;
 
     for entry in entries.flatten() {
         let path = entry.path();
-        println!("Found file: {}", path.display());
+        info!("Found file: {}", path.display());
 
         if path.extension().and_then(|s| s.to_str()) != Some("zip") {
             continue;
@@ -93,8 +93,8 @@ pub fn load_resource_packs(app: &mut App) -> Result<(), DatapackLoadError> {
             .map(|req| req.matches(&crate::consts::VERSION))
             .unwrap_or(true)
         {
-            println!(
-                "Warning: Datapack '{}' supports version {}, current game version is {}",
+            warn!(
+                "Datapack '{}' supports version {}, current game version is {}",
                 manifest.name,
                 manifest
                     .version_req
@@ -122,7 +122,7 @@ pub fn load_resource_packs(app: &mut App) -> Result<(), DatapackLoadError> {
             AssetSourceBuilder::new(move || Box::new(zip_reader.clone())),
         ));
 
-        println!(
+        info!(
             "Loaded datapack: {} (source: {})",
             manifest.name, manifest.id
         );
@@ -140,7 +140,7 @@ pub fn load_resource_packs(app: &mut App) -> Result<(), DatapackLoadError> {
         version_req: None,
     });
 
-    println!("Loaded {} datapack(s)", manifests.len());
+    info!("Loaded {} datapack(s)", manifests.len());
 
     app.insert_resource(LoadedPacks(manifests));
 
