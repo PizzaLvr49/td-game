@@ -261,3 +261,108 @@ impl Plugin for AssetLoaderPlugin {
             .add_plugins(ManifestLoaderPlugin::<manifests::Tower>::default());
     }
 }
+
+#[macro_export]
+macro_rules! define_asset {
+    (
+        $raw_name:ident {
+            $(
+                $raw_field:ident: $raw_ty:ty
+            ),* $(,)?
+        }
+        $proc_name:ident {
+            $(
+                $proc_field:ident: $proc_ty:ty
+            ),* $(,)?
+        }
+        extension = $ext:literal,
+        folder_path = $folder:literal,
+
+        fn convert($raw:ident, $asset_server:ident) -> Self $body:block
+    ) => {
+        paste::paste! {
+            #[derive(Asset, TypePath, Debug, Serialize, Deserialize, Clone)]
+            pub struct $raw_name {
+                $(
+                    pub $raw_field: $raw_ty,
+                )*
+            }
+
+            #[derive(Debug, Clone)]
+            pub struct $proc_name {
+                $(
+                    pub $proc_field: $proc_ty,
+                )*
+            }
+
+            #[derive(Debug, Clone, Serialize, Deserialize, Asset, TypePath)]
+            pub struct [<$raw_name Manifest>] {
+                pub [<$proc_name:lower s>]: HashMap<String, $raw_name>,
+            }
+
+            #[derive(Debug, Resource)]
+            pub struct [<$proc_name Manifest>] {
+                pub [<$proc_name:lower s>]: HashMap<Id<$proc_name>, $proc_name>,
+            }
+
+            impl RawAssetType for $raw_name {
+                const EXTENSION: &'static str = $ext;
+
+                fn id(&self) -> &str {
+                    &self.id
+                }
+            }
+
+            impl ProcessedAsset for $proc_name {
+                type Raw = $raw_name;
+                type Manifest = [<$proc_name Manifest>];
+
+                const FOLDER_NAME: &'static str = $folder;
+
+                fn from_raw($raw: Self::Raw, $asset_server: &AssetServer) -> Self
+                    $body
+
+                fn construct_raw_manifest(
+                    items: HashMap<String, Self::Raw>,
+                ) -> <Self::Manifest as Manifest>::RawManifest {
+                    [<$raw_name Manifest>] {
+                        [<$proc_name:lower s>]: items,
+                    }
+                }
+            }
+
+            impl Manifest for [<$proc_name Manifest>] {
+                type Item = $proc_name;
+                type RawItem = $raw_name;
+                type RawManifest = [<$raw_name Manifest>];
+                type ConversionError = std::convert::Infallible;
+
+                const FORMAT: leafwing_manifest::manifest::ManifestFormat =
+                    leafwing_manifest::manifest::ManifestFormat::Custom;
+
+                fn get(&self, id: Id<$proc_name>) -> Option<&Self::Item> {
+                    self.[<$proc_name:lower s>].get(&id)
+                }
+
+                fn from_raw_manifest(
+                    raw_manifest: Self::RawManifest,
+                    world: &mut World,
+                ) -> Result<Self, Self::ConversionError> {
+                    let asset_server = world.resource::<AssetServer>();
+
+                    let [<$proc_name:lower s>]: HashMap<_, _> = raw_manifest
+                        .[<$proc_name:lower s>]
+                        .into_iter()
+                        .map(|(_filename, $raw)| {
+                            let processed = $proc_name::from_raw($raw.clone(), asset_server);
+                            let id = Id::from_name(&$raw.id);
+                            (id, processed)
+                        })
+                        .collect();
+
+                    Ok([<$proc_name Manifest>] { [<$proc_name:lower s>] })
+                }
+            }
+        }
+    };
+}

@@ -4716,6 +4716,7 @@ dependencies = [
  "futures-lite",
  "leafwing_manifest",
  "once_cell",
+ "paste",
  "rfd",
  "ron 0.12.0",
  "semver",
