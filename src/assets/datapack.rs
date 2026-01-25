@@ -48,7 +48,7 @@ pub fn load_resource_packs()
 
     for entry in entries.flatten() {
         let path = entry.path();
-        println!("Found file: {:?}", path);
+        println!("Found file: {}", path.display());
 
         if path.extension().and_then(|s| s.to_str()) != Some("zip") {
             continue;
