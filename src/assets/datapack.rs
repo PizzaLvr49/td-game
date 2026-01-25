@@ -1,3 +1,4 @@
+use super::validate::is_valid_datapack_id;
 use super::zip_reader::ZipAssetReader;
 use bevy::{asset::io::AssetSourceBuilder, prelude::*};
 use semver::VersionReq;
@@ -82,6 +83,10 @@ pub fn load_resource_packs(app: &mut App) -> Result<(), DatapackLoadError> {
                 })?
         };
 
+        if !is_valid_datapack_id(&manifest.id) {
+            return Err(DatapackLoadError::IllegalId(manifest.id));
+        }
+
         if !manifest
             .version_req
             .as_ref()
@@ -111,10 +116,6 @@ pub fn load_resource_packs(app: &mut App) -> Result<(), DatapackLoadError> {
         })?;
 
         let zip_reader = ZipAssetReader::from_zip(archive);
-
-        if manifest.id == "default" {
-            return Err(DatapackLoadError::IllegalId(manifest.id));
-        }
 
         asset_sources.push((
             manifest.id.clone(),

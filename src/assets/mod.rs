@@ -1,5 +1,3 @@
-use std::path::PathBuf;
-
 use bevy::asset::{AssetLoader, LoadContext, LoadState, LoadedFolder};
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
@@ -76,7 +74,7 @@ impl Manifest for TowerManifest {
             .towers
             .into_iter()
             .map(|(_filename, raw_tower)| {
-                let sprite_handle = asset_server.load(PathBuf::from(&raw_tower.sprite_path));
+                let sprite_handle = asset_server.load(&raw_tower.sprite_path);
 
                 if let LoadState::Failed(_) = asset_server.get_load_state(&sprite_handle).unwrap() {
                     panic!(
