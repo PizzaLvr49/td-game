@@ -33,3 +33,4 @@ opt-level = 3
 [features]
 default = []
 dev = ["bevy/dynamic_linking"]
+profile = ["bevy/trace_tracy", "bevy/debug", "bevy/trace_tracy_memory"]

@@ -1,9 +1,7 @@
 use bevy::{
     log::{
         BoxedFmtLayer, BoxedLayer,
-        tracing_subscriber::{
-            self, EnvFilter, Layer, Registry, filter::LevelFilter, fmt, layer::Layered,
-        },
+        tracing_subscriber::{self, Layer, filter::LevelFilter, fmt},
     },
     prelude::*,
 };

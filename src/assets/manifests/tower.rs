@@ -13,7 +13,6 @@ define_asset! {
         sprite_path: String,
     }
     Tower {
-
         id: String,
         name: String,
         sprite: Handle<Image>,

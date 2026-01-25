@@ -12,3 +12,4 @@ rustflags = ["-C", "target-feature=+crt-static"]
 [alias]
 dev = "run --features dev"
 dist = "build --release"
+profile = "dev --features profile"

@@ -13,12 +13,16 @@ fn main() -> AppExit {
     panic_handler::set_panic_handler();
     let mut app = App::new();
 
-    app.add_plugins(LogPlugin {
-        level: Level::TRACE,
-        custom_layer: log::custom_layer,
-        fmt_layer: log::fmt_layer,
-        ..default()
-    });
+    if cfg!(feature = "profile") {
+        app.add_plugins(LogPlugin::default());
+    } else {
+        app.add_plugins(LogPlugin {
+            level: Level::TRACE,
+            custom_layer: log::custom_layer,
+            fmt_layer: log::fmt_layer,
+            ..default()
+        });
+    }
 
     info!("Game Version: {}", consts::VERSION.to_string());
 
