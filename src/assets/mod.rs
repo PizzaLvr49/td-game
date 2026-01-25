@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use bevy::asset::{AssetLoader, LoadContext};
+use bevy::asset::{AssetLoader, LoadContext, LoadState, LoadedFolder};
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 use leafwing_manifest::identifier::Id;
@@ -8,11 +8,11 @@ use leafwing_manifest::manifest::Manifest;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-mod datapack;
-mod validate;
-mod zip_reader;
+pub mod datapack;
+pub mod validate;
+pub mod zip_reader;
 
-pub use datapack::load_resource_packs;
+use datapack::LoadedPacks;
 
 pub struct AssetLoaderPlugin;
 
@@ -20,7 +20,12 @@ impl Plugin for AssetLoaderPlugin {
     fn build(&self, app: &mut App) {
         app.init_state::<AssetLoadingState>()
             .init_asset::<RawTower>()
-            .init_asset_loader::<RawTowerLoader>();
+            .init_asset_loader::<RawTowerLoader>()
+            .add_systems(OnEnter(AssetLoadingState::Loading), load_towers)
+            .add_systems(
+                Update,
+                process_towers.run_if(in_state(AssetLoadingState::Processing)),
+            );
     }
 }
 
@@ -71,7 +76,14 @@ impl Manifest for TowerManifest {
             .towers
             .into_iter()
             .map(|(_filename, raw_tower)| {
-                let sprite_handle = asset_server.load(PathBuf::from(&raw_tower.id));
+                let sprite_handle = asset_server.load(PathBuf::from(&raw_tower.sprite_path));
+
+                if let LoadState::Failed(_) = asset_server.get_load_state(&sprite_handle).unwrap() {
+                    panic!(
+                        "Failed to load sprite for tower '{}': {}",
+                        raw_tower.id, raw_tower.sprite_path
+                    );
+                }
 
                 let tower = Tower {
                     id: raw_tower.id.clone(),
@@ -140,5 +152,73 @@ pub enum AssetLoadingState {
     Loading,
     Processing,
     Ready,
-    Failed,
+}
+
+#[derive(Resource)]
+struct TowerFoldersLoading(Vec<Handle<LoadedFolder>>);
+
+fn load_towers(
+    datapacks: Res<LoadedPacks>,
+    asset_server: Res<AssetServer>,
+    mut commands: Commands,
+    mut asset_loading_state: ResMut<NextState<AssetLoadingState>>,
+) {
+    let folder_handles: Vec<_> = datapacks
+        .0
+        .iter()
+        .map(|dp| {
+            let path = if dp.id == "default" {
+                "data/towers".to_string()
+            } else {
+                format!("{}://data/towers", dp.id)
+            };
+            asset_server.load_folder(path)
+        })
+        .collect();
+
+    commands.insert_resource(TowerFoldersLoading(folder_handles));
+    asset_loading_state.set(AssetLoadingState::Processing);
+}
+
+fn process_towers(
+    folders: Res<Assets<LoadedFolder>>,
+    raw_towers: Res<Assets<RawTower>>,
+    tower_folders: Option<Res<TowerFoldersLoading>>,
+    mut asset_loading_state: ResMut<NextState<AssetLoadingState>>,
+    mut commands: Commands,
+) {
+    let Some(tower_folders) = tower_folders else {
+        return;
+    };
+
+    let all_loaded = tower_folders
+        .0
+        .iter()
+        .all(|handle| folders.get(handle).is_some());
+
+    if !all_loaded {
+        return;
+    }
+
+    let raw_manifest = RawTowerManifest {
+        towers: tower_folders
+            .0
+            .iter()
+            .filter_map(|handle| folders.get(handle))
+            .flat_map(|folder| folder.handles.iter().cloned())
+            .map(|h| {
+                let typed = h.typed();
+                raw_towers.get(&typed).unwrap()
+            })
+            .map(|tower| (tower.id.to_owned(), tower.clone()))
+            .collect(),
+    };
+
+    commands.queue(|world: &mut World| {
+        let manifest = TowerManifest::from_raw_manifest(raw_manifest, world).unwrap();
+        world.insert_resource(manifest);
+    });
+
+    commands.remove_resource::<TowerFoldersLoading>();
+    asset_loading_state.set(AssetLoadingState::Ready);
 }

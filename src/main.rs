@@ -1,3 +1,5 @@
+#![feature(push_mut)]
+
 use bevy::{
     prelude::*,
     window::{PresentMode, WindowMode},
@@ -7,15 +9,17 @@ mod assets;
 mod consts;
 mod panic_handler;
 
-use assets::load_resource_packs;
+use assets::datapack::load_resource_packs;
+
+use crate::panic_handler::set_panic_handler;
 
 fn main() -> AppExit {
-    let packs = load_resource_packs().expect("Failed to load resource packs");
+    set_panic_handler();
 
     let mut app = App::new();
 
-    for (source_id, builder) in packs {
-        app.register_asset_source(source_id, builder);
+    if let Err(error) = load_resource_packs(&mut app) {
+        panic!("{}", error);
     }
 
     app.add_plugins(DefaultPlugins.set(WindowPlugin {
@@ -27,7 +31,5 @@ fn main() -> AppExit {
         ..default()
     }));
 
-    app.add_plugins(panic_handler::PanicHandlerPlugin)
-        .add_plugins(assets::AssetLoaderPlugin)
-        .run()
+    app.add_plugins(assets::AssetLoaderPlugin).run()
 }

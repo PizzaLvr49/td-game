@@ -1,5 +1,4 @@
 use super::zip_reader::ZipAssetReader;
-use bevy::asset::io::AssetSourceId;
 use bevy::{asset::io::AssetSourceBuilder, prelude::*};
 use semver::VersionReq;
 use serde::Deserialize;
@@ -8,11 +7,11 @@ use std::path::PathBuf;
 use thiserror::Error;
 use zip::ZipArchive;
 
-#[derive(Deserialize)]
-struct DatapackManifest {
-    id: String,
-    name: String,
-    version_req: VersionReq,
+#[derive(Deserialize, Debug)]
+pub struct DatapackManifest {
+    pub id: String,
+    pub name: String,
+    pub version_req: Option<VersionReq>,
 }
 
 #[derive(Debug, Error)]
@@ -36,11 +35,16 @@ pub enum DatapackLoadError {
         path: PathBuf,
         source: Box<ron::error::SpannedError>,
     },
+    #[error("Illegal datapack Id: '{0}'")]
+    IllegalId(String),
 }
 
-pub fn load_resource_packs()
--> Result<Vec<(AssetSourceId<'static>, AssetSourceBuilder)>, DatapackLoadError> {
+#[derive(Debug, Resource)]
+pub struct LoadedPacks(pub Vec<DatapackManifest>);
+
+pub fn load_resource_packs(app: &mut App) -> Result<(), DatapackLoadError> {
     let mut asset_sources = Vec::new();
+    let mut manifests = Vec::new();
 
     println!("Looking for datapacks in 'datapacks' folder...");
 
@@ -78,11 +82,20 @@ pub fn load_resource_packs()
                 })?
         };
 
-        if !manifest.version_req.matches(&crate::consts::VERSION) {
+        if !manifest
+            .version_req
+            .as_ref()
+            .map(|req| req.matches(&crate::consts::VERSION))
+            .unwrap_or(true)
+        {
             println!(
                 "Warning: Datapack '{}' supports version {}, current game version is {}",
                 manifest.name,
-                manifest.version_req,
+                manifest
+                    .version_req
+                    .as_ref()
+                    .map(|v| v.to_string())
+                    .unwrap_or_else(|| "*".to_string()),
                 *crate::consts::VERSION
             );
         }
@@ -99,14 +112,12 @@ pub fn load_resource_packs()
 
         let zip_reader = ZipAssetReader::from_zip(archive);
 
-        let asset_source_id = if manifest.id == "default" {
-            AssetSourceId::Default
-        } else {
-            AssetSourceId::Name(manifest.id.clone().into())
-        };
+        if manifest.id == "default" {
+            return Err(DatapackLoadError::IllegalId(manifest.id));
+        }
 
         asset_sources.push((
-            asset_source_id,
+            manifest.id.clone(),
             AssetSourceBuilder::new(move || Box::new(zip_reader.clone())),
         ));
 
@@ -114,8 +125,23 @@ pub fn load_resource_packs()
             "Loaded datapack: {} (source: {})",
             manifest.name, manifest.id
         );
+
+        manifests.push(manifest);
     }
 
-    println!("Loaded {} datapack(s)", asset_sources.len());
-    Ok(asset_sources)
+    for (source_id, builder) in asset_sources {
+        app.register_asset_source(source_id, builder);
+    }
+
+    manifests.push(DatapackManifest {
+        id: "default".to_string(),
+        name: "Built in Assets".to_string(),
+        version_req: None,
+    });
+
+    println!("Loaded {} datapack(s)", manifests.len());
+
+    app.insert_resource(LoadedPacks(manifests));
+
+    Ok(())
 }
