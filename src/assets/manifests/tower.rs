@@ -4,7 +4,7 @@ use leafwing_manifest::identifier::Id;
 use leafwing_manifest::manifest::Manifest;
 use serde::{Deserialize, Serialize};
 
-use crate::assets::{FromRawManifest, ProcessedAsset, RawAssetType, RawManifestType};
+use crate::assets::{ProcessedAsset, RawAssetType};
 
 #[derive(Debug, Clone)]
 pub struct Tower {
@@ -41,7 +41,6 @@ impl RawAssetType for RawTower {
 impl ProcessedAsset for Tower {
     type Raw = RawTower;
     type Manifest = TowerManifest;
-    type RawManifest = RawTowerManifest;
 
     const FOLDER_NAME: &'static str = "towers";
 
@@ -52,32 +51,9 @@ impl ProcessedAsset for Tower {
             sprite: asset_server.load(&raw.sprite_path),
         }
     }
-}
 
-impl RawManifestType<Tower> for RawTowerManifest {
-    fn new(items: HashMap<String, RawTower>) -> Self {
+    fn construct_raw_manifest(items: HashMap<String, RawTower>) -> RawTowerManifest {
         RawTowerManifest { towers: items }
-    }
-}
-
-impl FromRawManifest<Tower> for TowerManifest {
-    fn from_raw_manifest(
-        raw_manifest: RawTowerManifest,
-        world: &mut World,
-    ) -> Result<Self, std::convert::Infallible> {
-        let asset_server = world.resource::<AssetServer>();
-
-        let towers: HashMap<_, _> = raw_manifest
-            .towers
-            .into_iter()
-            .map(|(_filename, raw_tower)| {
-                let tower = Tower::from_raw(raw_tower.clone(), asset_server);
-                let id = Id::from_name(&raw_tower.id);
-                (id, tower)
-            })
-            .collect();
-
-        Ok(TowerManifest { towers })
     }
 }
 
@@ -98,6 +74,18 @@ impl Manifest for TowerManifest {
         raw_manifest: Self::RawManifest,
         world: &mut World,
     ) -> Result<Self, Self::ConversionError> {
-        FromRawManifest::from_raw_manifest(raw_manifest, world)
+        let asset_server = world.resource::<AssetServer>();
+
+        let towers: HashMap<_, _> = raw_manifest
+            .towers
+            .into_iter()
+            .map(|(_filename, raw_tower)| {
+                let tower = Tower::from_raw(raw_tower.clone(), asset_server);
+                let id = Id::from_name(&raw_tower.id);
+                (id, tower)
+            })
+            .collect();
+
+        Ok(TowerManifest { towers })
     }
 }

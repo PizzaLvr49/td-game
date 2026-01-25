@@ -1,6 +1,7 @@
 use bevy::asset::{AssetLoader, LoadContext, LoadedFolder};
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
+use leafwing_manifest::manifest::Manifest;
 use serde::{Deserialize, Serialize};
 use std::any::TypeId;
 use std::collections::HashSet;
@@ -26,23 +27,15 @@ pub trait RawAssetType: Asset + Serialize + for<'de> Deserialize<'de> + Clone {
 
 pub trait ProcessedAsset: Clone + Send + Sync + 'static {
     type Raw: RawAssetType;
-    type Manifest: Resource + FromRawManifest<Self>;
-    type RawManifest: RawManifestType<Self> + Send;
+    type Manifest: Resource + Manifest<Item = Self>;
 
     const FOLDER_NAME: &'static str;
 
     fn from_raw(raw: Self::Raw, asset_server: &AssetServer) -> Self;
-}
 
-pub trait RawManifestType<T: ProcessedAsset>: Sized {
-    fn new(items: HashMap<String, T::Raw>) -> Self;
-}
-
-pub trait FromRawManifest<T: ProcessedAsset>: Sized {
-    fn from_raw_manifest(
-        raw: T::RawManifest,
-        world: &mut World,
-    ) -> Result<Self, std::convert::Infallible>;
+    fn construct_raw_manifest(
+        items: HashMap<String, Self::Raw>,
+    ) -> <Self::Manifest as Manifest>::RawManifest;
 }
 
 struct GenericAssetLoader<T: RawAssetType>(PhantomData<T>);
@@ -172,6 +165,7 @@ fn process_assets<T: ProcessedAsset>(
     mut commands: Commands,
 ) where
     T::Raw: Asset,
+    T::Manifest: Manifest<Item = T>,
 {
     let Some(asset_folders) = asset_folders else {
         return;
@@ -189,22 +183,23 @@ fn process_assets<T: ProcessedAsset>(
         return;
     }
 
-    let raw_manifest = T::RawManifest::new(
-        asset_folders
-            .0
-            .iter()
-            .filter_map(|handle| folders.get(handle))
-            .flat_map(|folder| folder.handles.iter().cloned())
-            .map(|h| {
-                let typed = h.typed();
-                raw_assets.get(&typed).unwrap()
-            })
-            .map(|asset| (asset.id().to_owned(), asset.clone()))
-            .collect(),
-    );
+    let raw_items: HashMap<String, T::Raw> = asset_folders
+        .0
+        .iter()
+        .filter_map(|handle| folders.get(handle))
+        .flat_map(|folder| folder.handles.iter().cloned())
+        .map(|h| {
+            let typed = h.typed();
+            raw_assets.get(&typed).unwrap()
+        })
+        .map(|asset| (asset.id().to_owned(), asset.clone()))
+        .collect();
+
+    let raw_manifest = T::construct_raw_manifest(raw_items);
 
     commands.queue(|world: &mut World| {
-        let manifest = T::Manifest::from_raw_manifest(raw_manifest, world).unwrap();
+        let manifest = T::Manifest::from_raw_manifest(raw_manifest, world)
+            .expect("Manifest conversion failed");
         world.insert_resource(manifest);
     });
 
@@ -237,6 +232,7 @@ where
 impl<T: ProcessedAsset> Plugin for ManifestLoaderPlugin<T>
 where
     T::Raw: TypePath,
+    T::Manifest: Manifest<Item = T>,
 {
     fn build(&self, app: &mut App) {
         app.init_asset::<T::Raw>()
