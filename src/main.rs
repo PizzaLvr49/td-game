@@ -1,5 +1,5 @@
 use bevy::{
-    log::LogPlugin,
+    log::{Level, LogPlugin},
     prelude::*,
     window::{PresentMode, WindowMode},
 };
@@ -14,9 +14,13 @@ fn main() -> AppExit {
     let mut app = App::new();
 
     app.add_plugins(LogPlugin {
+        level: Level::TRACE,
         custom_layer: log::custom_layer,
+        fmt_layer: log::fmt_layer,
         ..default()
     });
+
+    info!("Game Version: {}", consts::VERSION.to_string());
 
     if let Err(error) = assets::datapack::load_resource_packs(&mut app) {
         panic!("{}", error);

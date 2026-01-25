@@ -1,5 +1,10 @@
 use bevy::{
-    log::{BoxedLayer, tracing_subscriber::Layer},
+    log::{
+        BoxedFmtLayer, BoxedLayer,
+        tracing_subscriber::{
+            self, EnvFilter, Layer, Registry, filter::LevelFilter, fmt, layer::Layered,
+        },
+    },
     prelude::*,
 };
 use chrono::Local;
@@ -7,24 +12,22 @@ use flate2::{Compression, write::GzEncoder};
 use std::{fs, fs::File, path::Path, sync::OnceLock};
 use tracing_appender::{non_blocking, non_blocking::WorkerGuard};
 
-static LOG_GUARD: OnceLock<WorkerGuard> = OnceLock::new();
+static LATEST_GUARD: OnceLock<WorkerGuard> = OnceLock::new();
+static DEBUG_GUARD: OnceLock<WorkerGuard> = OnceLock::new();
 
 fn rotate_logs() -> std::io::Result<()> {
-    let latest_path = Path::new("logs/latest.log");
+    fs::create_dir_all("logs")?;
 
-    if latest_path.exists() {
-        fs::create_dir_all("logs")?;
+    let latest = Path::new("logs/latest.log");
+    if latest.exists() {
         let timestamp = Local::now().format("%Y-%m-%d_%H-%M-%S");
-        let archive_path = format!("logs/{}.log.gz", timestamp);
+        let archive = format!("logs/{}.log.gz", timestamp);
 
-        let mut src_file = File::open(latest_path)?;
-        let mut dest_file = GzEncoder::new(File::create(&archive_path)?, Compression::default());
-        std::io::copy(&mut src_file, &mut dest_file)?;
-        dest_file.finish()?;
+        let mut src = File::open(latest)?;
+        let mut dst = GzEncoder::new(File::create(&archive)?, Compression::default());
 
-        fs::write(latest_path, b"")?;
-    } else {
-        fs::create_dir_all("logs")?;
+        std::io::copy(&mut src, &mut dst)?;
+        dst.finish()?;
     }
 
     Ok(())
@@ -33,16 +36,36 @@ fn rotate_logs() -> std::io::Result<()> {
 pub fn custom_layer(_app: &mut App) -> Option<BoxedLayer> {
     rotate_logs().expect("Failed to rotate logs");
 
-    let file_appender = File::create("logs/latest.log").expect("Failed to create latest.log");
-    let (non_blocking, guard) = non_blocking(file_appender);
-    let _ = LOG_GUARD.set(guard);
+    let latest_file = File::create("logs/latest.log").expect("Failed to create latest.log");
+    let (latest_writer, latest_guard) = non_blocking(latest_file);
+    let _ = LATEST_GUARD.set(latest_guard);
 
+    let latest_layer = tracing_subscriber::fmt::layer()
+        .with_writer(latest_writer)
+        .with_ansi(false)
+        .with_file(true)
+        .with_line_number(true)
+        .with_filter(LevelFilter::INFO);
+
+    let debug_file = File::create("logs/debug.log").expect("Failed to create debug.log");
+    let (debug_writer, debug_guard) = non_blocking(debug_file);
+    let _ = DEBUG_GUARD.set(debug_guard);
+
+    let debug_layer = tracing_subscriber::fmt::layer()
+        .with_writer(debug_writer)
+        .with_ansi(false)
+        .with_file(true)
+        .with_line_number(true)
+        .with_filter(LevelFilter::TRACE);
+
+    Some(latest_layer.and_then(debug_layer).boxed())
+}
+
+pub fn fmt_layer(_app: &mut App) -> Option<BoxedFmtLayer> {
     Some(
-        bevy::log::tracing_subscriber::fmt::layer()
-            .with_writer(non_blocking)
-            .with_ansi(false)
-            .with_file(true)
-            .with_line_number(true)
+        fmt::layer()
+            .with_ansi(true)
+            .with_filter(LevelFilter::INFO)
             .boxed(),
     )
 }
