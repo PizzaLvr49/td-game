@@ -6,6 +6,7 @@ use bevy::{
 
 mod assets;
 mod consts;
+mod game;
 mod log;
 mod panic_handler;
 
@@ -44,5 +45,6 @@ fn main() -> AppExit {
             .disable::<LogPlugin>(),
     )
     .add_plugins(assets::AssetLoaderPlugin)
+    .add_plugins(game::GamePlugin)
     .run()
 }

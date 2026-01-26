@@ -2,7 +2,7 @@ use bevy::asset::{AssetLoader, LoadContext, LoadedFolder};
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 use leafwing_manifest::manifest::Manifest;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use std::any::TypeId;
 use std::collections::HashSet;
 use std::marker::PhantomData;
@@ -15,7 +15,7 @@ pub mod zip_reader;
 
 use datapack::LoadedPacks;
 
-pub trait RawAssetType: Asset + Serialize + for<'de> Deserialize<'de> + Clone {
+pub trait RawAssetType: Asset + for<'de> Deserialize<'de> + Clone {
     const EXTENSION: &'static str;
 
     fn id(&self) -> &str;
@@ -258,7 +258,10 @@ impl Plugin for AssetLoaderPlugin {
     fn build(&self, app: &mut App) {
         app.init_state::<AssetLoadingState>()
             .init_resource::<AssetLoadingTracker>()
-            .add_plugins(ManifestLoaderPlugin::<manifests::Tower>::default());
+            .add_plugins((
+                ManifestLoaderPlugin::<manifests::Tower>::default(),
+                ManifestLoaderPlugin::<manifests::Enemy>::default(),
+            ));
     }
 }
 
@@ -281,7 +284,7 @@ macro_rules! define_asset {
         fn convert($raw:ident, $asset_server:ident) -> Self $body:block
     ) => {
         paste::paste! {
-            #[derive(Asset, TypePath, Debug, Serialize, Deserialize, Clone)]
+            #[derive(Asset, TypePath, Debug, Deserialize, Clone)]
             pub struct $raw_name {
                 $(
                     pub $raw_field: $raw_ty,
@@ -295,14 +298,14 @@ macro_rules! define_asset {
                 )*
             }
 
-            #[derive(Debug, Clone, Serialize, Deserialize, Asset, TypePath)]
+            #[derive(Debug, Clone, Deserialize, Asset, TypePath)]
             pub struct [<$raw_name Manifest>] {
-                pub [<$proc_name:lower s>]: HashMap<String, $raw_name>,
+                pub [<$proc_name:lower _map>]: HashMap<String, $raw_name>,
             }
 
             #[derive(Debug, Resource)]
             pub struct [<$proc_name Manifest>] {
-                pub [<$proc_name:lower s>]: HashMap<Id<$proc_name>, $proc_name>,
+                pub [<$proc_name:lower _map>]: HashMap<Id<$proc_name>, $proc_name>,
             }
 
             impl RawAssetType for $raw_name {
@@ -326,7 +329,7 @@ macro_rules! define_asset {
                     items: HashMap<String, Self::Raw>,
                 ) -> <Self::Manifest as Manifest>::RawManifest {
                     [<$raw_name Manifest>] {
-                        [<$proc_name:lower s>]: items,
+                        [<$proc_name:lower _map>]: items,
                     }
                 }
             }
@@ -341,7 +344,7 @@ macro_rules! define_asset {
                     leafwing_manifest::manifest::ManifestFormat::Custom;
 
                 fn get(&self, id: Id<$proc_name>) -> Option<&Self::Item> {
-                    self.[<$proc_name:lower s>].get(&id)
+                    self.[<$proc_name:lower _map>].get(&id)
                 }
 
                 fn from_raw_manifest(
@@ -350,8 +353,8 @@ macro_rules! define_asset {
                 ) -> Result<Self, Self::ConversionError> {
                     let asset_server = world.resource::<AssetServer>();
 
-                    let [<$proc_name:lower s>]: HashMap<_, _> = raw_manifest
-                        .[<$proc_name:lower s>]
+                    let [<$proc_name:lower _map>]: HashMap<_, _> = raw_manifest
+                        .[<$proc_name:lower _map>]
                         .into_iter()
                         .map(|(_filename, $raw)| {
                             let processed = $proc_name::from_raw($raw.clone(), asset_server);
@@ -360,7 +363,7 @@ macro_rules! define_asset {
                         })
                         .collect();
 
-                    Ok([<$proc_name Manifest>] { [<$proc_name:lower s>] })
+                    Ok([<$proc_name Manifest>] { [<$proc_name:lower _map>] })
                 }
             }
         }

@@ -4,7 +4,7 @@ use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 use leafwing_manifest::identifier::Id;
 use leafwing_manifest::manifest::Manifest;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 
 define_asset! {
     RawTower {
