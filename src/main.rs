@@ -48,5 +48,6 @@ fn main() -> AppExit {
     )
     .add_plugins(assets::AssetLoaderPlugin)
     .add_plugins(game::GamePlugin)
+    .add_plugins(game::GamePlugin)
     .run()
 }

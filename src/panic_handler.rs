@@ -1,3 +1,4 @@
+use crate::log::crash_log;
 use bevy::prelude::*;
 use std::panic;
 
@@ -28,6 +29,8 @@ pub fn set_panic_handler() {
             "Fatal error occurred!\n\nMessage: {}\nLocation: {}",
             message, location
         );
+
+        let _ = crash_log(&full_message);
 
         rfd::MessageDialog::new()
             .set_title("Application Error")

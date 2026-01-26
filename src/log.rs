@@ -7,7 +7,7 @@ use bevy::{
 };
 use chrono::Local;
 use flate2::{Compression, write::GzEncoder};
-use std::{fs, fs::File, path::Path, sync::OnceLock};
+use std::{fs, fs::File, io::Write, path::Path, sync::OnceLock};
 use tracing_appender::{non_blocking, non_blocking::WorkerGuard};
 
 static LATEST_GUARD: OnceLock<WorkerGuard> = OnceLock::new();
@@ -28,6 +28,56 @@ fn rotate_logs() -> std::io::Result<()> {
         dst.finish()?;
     }
 
+    Ok(())
+}
+
+fn random_snark() -> &'static str {
+    const SNARK: &[&str] = &[
+        "Everything went wrong",
+        "Uh... Did I do that?",
+        "Oops.",
+        "Well, this is awkward.",
+        "Something exploded.",
+        "You should probably report this.",
+        "This wasn’t supposed to happen.",
+        "I feel sad now.",
+        "So that just happened.",
+    ];
+
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.subsec_nanos() as usize)
+        .unwrap_or(0);
+
+    SNARK[nanos % SNARK.len()]
+}
+
+pub fn crash_log(error: &str) -> std::io::Result<()> {
+    let debug = Path::new("logs/debug.log");
+    if debug.exists() {
+        let timestamp = Local::now();
+        let archive = format!(
+            "logs/crash_report_{}.log.gz",
+            timestamp.format("%Y-%m-%d_%H-%M-%S")
+        );
+
+        let mut src = File::open(debug)?;
+        let mut dst = GzEncoder::new(File::create(archive)?, Compression::default());
+
+        writeln!(dst, "---- Crash Report ----")?;
+        writeln!(dst, "{}\n", random_snark())?;
+        writeln!(dst, "Game Version: {}", *crate::consts::VERSION)?;
+        writeln!(dst, "Time: {}", timestamp.format("%Y-%m-%d %H:%M:%S"))?;
+        writeln!(dst, "Description: {}", error)?;
+        writeln!(dst)?;
+        writeln!(dst, "---- Debug Log ----")?;
+        writeln!(dst)?;
+
+        std::io::copy(&mut src, &mut dst)?;
+        dst.finish()?;
+    }
     Ok(())
 }
 
